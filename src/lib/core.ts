@@ -4,7 +4,7 @@ import { isMultiaddr } from '@multiformats/multiaddr'
 import mergeOpts from 'merge-options'
 import parseDuration from 'parse-duration'
 import { isBrowser, isWebWorker, isNode } from 'wherearewe'
-import getAgent from './agent.ts'
+import { createDispatcher } from './dispatcher.ts'
 import { HTTP } from './http.ts'
 import { toUrlString } from './to-url-string.ts'
 import type { ExtendedResponse, HTTPOptions } from './http.ts'
@@ -21,7 +21,7 @@ const DEFAULT_PORT = isBrowser || isWebWorker ? location.port : '5001'
 const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Options => {
   let url
   let opts: Options = {}
-  let agent
+  let dispatcher
 
   if (typeof options === 'string' || isMultiaddr(options)) {
     url = new URL(toUrlString(options))
@@ -50,13 +50,7 @@ const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Opt
   }
 
   if (isNode) {
-    const Agent = getAgent(url)
-
-    agent = opts.agent ?? new Agent({
-      keepAlive: true,
-      // Similar to browsers which limit connections to six per host
-      maxSockets: 6
-    })
+    dispatcher = opts.dispatcher ?? createDispatcher()
   }
 
   return {
@@ -66,7 +60,7 @@ const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Opt
     port: Number(url.port),
     apiPath: url.pathname,
     url,
-    agent
+    dispatcher
   }
 }
 
@@ -157,7 +151,7 @@ export class Client extends HTTP implements HTTPRPCClient {
 
         return out
       },
-      agent: opts.agent
+      dispatcher: opts.dispatcher
     })
 
     // @ts-expect-error - cannot delete non-optional fields

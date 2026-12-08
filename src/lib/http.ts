@@ -10,6 +10,7 @@ import { TimeoutError, HTTPError } from './http/error.ts'
 import { fetch } from './http/fetch.ts'
 import type { UploadProgressFn } from '../index.ts'
 import type { Readable } from 'node:stream'
+import type { Dispatcher } from 'undici'
 
 const merge = mergeOpts.bind({ ignoreUndefined: true })
 
@@ -61,9 +62,9 @@ export interface HTTPOptions extends FetchOptions {
    */
   handleError?(rsp: Response): Promise<void>
   /**
-   * Control request creation
+   * The undici dispatcher requests are sent through (Node.js only)
    */
-  agent?: any
+  dispatcher?: Dispatcher
 }
 
 export interface ExtendedResponse extends Response {
