@@ -5,7 +5,7 @@ import { URL, URLSearchParams } from 'iso-url'
 import mergeOpts from 'merge-options'
 import parseDuration from 'parse-duration'
 import { isBrowser, isWebWorker } from 'wherearewe'
-import { TimeoutError, HTTPError } from './http/error.ts'
+import { TimeoutError, HTTPError, StreamError } from './http/error.ts'
 import { fetch } from './http/fetch.ts'
 import type { UploadProgressFn } from '../index.ts'
 import type { Readable } from 'node:stream'
@@ -16,6 +16,14 @@ const merge = mergeOpts.bind({ ignoreUndefined: true })
 const MAX_TIMER = 2 ** 31 - 1
 
 const log = logger('kubo-rpc-client:fetch')
+
+// fetch fails the body of a response that failed while being read with
+// "terminated", the cause underneath: an error the node reported in its
+// `X-Stream-Error` trailer is the one worth throwing
+function streamErrorOf (err: unknown): unknown {
+  const cause = (err as { cause?: unknown } | null)?.cause
+  return cause instanceof StreamError ? cause : err
+}
 
 type Override<T, R> = Omit<T, keyof R> & R
 
@@ -213,6 +221,8 @@ export class HTTP {
             value: async () => {
               try {
                 return await read.call(response)
+              } catch (err) {
+                throw streamErrorOf(err)
               } finally {
                 finish()
               }
@@ -224,6 +234,8 @@ export class HTTP {
       response.iterator = async function * () {
         try {
           yield * fromStream(response.body)
+        } catch (err) {
+          throw streamErrorOf(err)
         } finally {
           finish()
         }

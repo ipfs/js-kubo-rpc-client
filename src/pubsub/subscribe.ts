@@ -12,32 +12,18 @@ import type { ExtendedResponse } from '../lib/http.ts'
 
 const log = logger('js-kubo-rpc-client:pubsub:subscribe')
 
+const isFirefox = (): boolean => globalThis.navigator?.userAgent?.toLowerCase().includes('firefox') === true
+const FIREFOX_ANSWER_WAIT = 1000
+
 export function createSubscribe (client: HTTPRPCClient, subsTracker: SubscriptionTracker): PubSubAPI['subscribe'] {
   return async function subscribe (topic, handler, options = {}) {
-    options.signal = subsTracker.subscribe(topic, handler, options.signal)
+    const signal = options.signal = subsTracker.subscribe(topic, handler, options.signal)
 
-    let done: (value?: any) => void
-    let fail: (error: Error) => void
-
-    const result = new Promise<void>((resolve, reject) => {
-      done = resolve
-      fail = reject
-    })
-
-    // In Firefox, the initial call to fetch does not resolve until some data
-    // is received. If this doesn't happen within 1 second assume success
-    // (only in browsers: elsewhere fetch resolves on the headers, and the
-    // timeout bounds the wait for them)
-    const inBrowser = isBrowser || isWebWorker || isElectronRenderer
-    const ffWorkaround = inBrowser
-      ? setTimeout(() => {
-        done()
-      }, 1000)
-      : undefined
-
-    // Do this async to not block Firefox
-    void client.post('pubsub/sub', {
-      signal: options.signal,
+    // Resolves once the node answered: Kubo sends the response headers as soon
+    // as it has subscribed, before any message. A refused subscription
+    // (an error status, or no connection) rejects.
+    const answer = client.post('pubsub/sub', {
+      signal,
       searchParams: toUrlSearchParams({
         arg: textToUrlSafeRpc(topic),
         ...options
@@ -47,58 +33,98 @@ export function createSubscribe (client: HTTPRPCClient, subsTracker: Subscriptio
       // fetch for a streamed response only once its first data has come,
       // and a topic may stay quiet for ever, so there the timeout cannot
       // tell a node that does not answer from a quiet topic
-      timeout: inBrowser ? 0 : undefined
+      timeout: isBrowser || isWebWorker || isElectronRenderer ? 0 : undefined
     })
-      .catch((err) => {
-        // Initial subscribe fail, ensure we clean up
-        subsTracker.unsubscribe(topic, handler)
 
-        fail(err)
+    const read = (response: ExtendedResponse): void => {
+      void readMessages(response, {
+        signal,
+        onMessage: (message) => {
+          if (handler == null) {
+            return
+          }
+
+          if (typeof handler === 'function') {
+            handler(message)
+            return
+          }
+
+          if (typeof handler.handleEvent === 'function') {
+            handler.handleEvent(message)
+          }
+        },
+        onEnd: () => {
+          subsTracker.end(topic, signal)
+        },
+        onError: options.onError
       })
-      .then((response) => {
-        clearTimeout(ffWorkaround)
+    }
 
-        if (response == null) {
-          // if there was no response, the subscribe failed
-          return
+    // Firefox resolves fetch for a streamed response only once its first data
+    // arrived, which for a subscription is its first message. There it
+    // resolves after a second with no answer, as before, and a refusal that
+    // comes later is reported to onError as fatal.
+    if (isFirefox()) {
+      let waited = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const settled = answer.then((response) => {
+        read(response)
+      }, (err) => {
+        // read before unsubscribing, which aborts this signal
+        const endedHere = signal.aborted
+        subsTracker.end(topic, signal)
+        if (!waited) {
+          throw err
         }
-
-        void readMessages(response, {
-          onMessage: (message) => {
-            if (handler == null) {
-              return
-            }
-
-            if (typeof handler === 'function') {
-              handler(message)
-              return
-            }
-
-            if (typeof handler.handleEvent === 'function') {
-              handler.handleEvent(message)
-            }
-          },
-          onEnd: () => {
-            subsTracker.unsubscribe(topic, handler)
-          },
-          onError: options.onError
-        })
-
-        done()
+        if (!endedHere && !isAbortError(err)) {
+          (options.onError ?? log)(err, true)
+        }
       })
+      try {
+        await Promise.race([
+          settled,
+          new Promise<void>(resolve => {
+            timer = setTimeout(() => {
+              waited = true
+              resolve()
+            }, FIREFOX_ANSWER_WAIT)
+          })
+        ])
+      } finally {
+        clearTimeout(timer)
+      }
+      return
+    }
 
-    return result
+    let response: ExtendedResponse
+    try {
+      response = await answer
+    } catch (err) {
+      subsTracker.end(topic, signal)
+      throw err
+    }
+    read(response)
   }
 }
 
 interface ReadMessagesOptions {
+  // aborted when the subscription is ended on this side (unsubscribe, or the caller's signal)
+  signal: AbortSignal
   onMessage(message: Message): void
   onEnd(): void
   onError?: PubsubApiErrorHandlerFn
 }
 
-async function readMessages (response: ExtendedResponse, { onMessage, onEnd, onError }: ReadMessagesOptions): Promise<void> {
+/**
+ * A subscription that ends without being ended on this side is lost, and is
+ * reported as a fatal error, so that whoever subscribed can subscribe again:
+ * the stream failed (the connection dropped), or the node ended it, cleanly
+ * or with an error in its `X-Stream-Error` trailer. The subscription is gone
+ * from the tracker by the time the error is reported.
+ */
+async function readMessages (response: ExtendedResponse, { signal, onMessage, onEnd, onError }: ReadMessagesOptions): Promise<void> {
   onError = onError ?? log
+  let lost: Error | undefined
 
   try {
     for await (const msg of response.ndjson()) {
@@ -130,12 +156,19 @@ async function readMessages (response: ExtendedResponse, { onMessage, onEnd, onE
         onError(err, false, msg) // Not fatal
       }
     }
+    if (!signal.aborted) {
+      lost = new Error('The node ended the pubsub subscription')
+    }
   } catch (err: any) {
-    if (!isAbortError(err)) {
-      onError(err, true) // Fatal
+    if (!isAbortError(err) && !signal.aborted) {
+      lost = err
     }
   } finally {
     onEnd()
+  }
+
+  if (lost != null) {
+    onError(lost, true) // Fatal
   }
 }
 

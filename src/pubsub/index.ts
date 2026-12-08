@@ -128,10 +128,12 @@ export interface PubSubAPI {
 
 export interface PubSubSubscribeOptions extends HTTPRPCOptions {
   /**
-   * A callback to receive an error if one occurs during processing
-   * subscription messages. Only supported by ipfs-http-client.
+   * Receives the errors of the subscription. `fatal` is true when the
+   * subscription is lost (its stream failed, or the node ended it): it is
+   * unsubscribed by then and can be subscribed again. A message that cannot
+   * be parsed is not fatal, and the subscription goes on.
    */
-  onError?(err: Error): void
+  onError?(err: Error, fatal: boolean): void
 
   discover?: boolean
 }
