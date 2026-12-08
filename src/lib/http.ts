@@ -5,6 +5,7 @@ import { URL, URLSearchParams } from 'iso-url'
 import all from 'it-all'
 // @ts-expect-error needs https://github.com/schnittstabil/merge-options/pull/28
 import mergeOpts from 'merge-options'
+import parseDuration from 'parse-duration'
 import { isBrowser, isWebWorker } from 'wherearewe'
 import { TimeoutError, HTTPError } from './http/error.ts'
 import { fetch } from './http/fetch.ts'
@@ -127,13 +128,27 @@ export class HTTP {
       headers.set('content-type', 'application/json')
     }
 
-    const signals = [opts.signal]
-
-    if (opts.timeout != null && isNaN(opts.timeout) && opts.timeout > 0) {
-      signals.push(AbortSignal.timeout(opts.timeout))
+    // `timeout` bounds the whole request, until the response body has been
+    // read, except for a streamed response (`X-Chunked-Output` or
+    // `X-Stream-Output`, such as a pubsub subscription or `cat`), where it
+    // bounds only the wait for the response headers: a stream may rightly
+    // stay open, or keep sending, for longer
+    const timeout = typeof opts.timeout === 'string' ? parseDuration(opts.timeout) : opts.timeout
+    const timedOut = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    if (timeout != null && !isNaN(timeout) && timeout > 0) {
+      timer = setTimeout(() => { timedOut.abort(new TimeoutError()) }, timeout)
     }
-
-    const signal = anySignal(signals)
+    const signal = anySignal([opts.signal, timedOut.signal])
+    const stopTimer = (): void => { clearTimeout(timer) }
+    let finished = false
+    const finish = (): void => {
+      if (!finished) {
+        finished = true
+        stopTimer()
+        signal.clear()
+      }
+    }
 
     try {
       if (globalThis.ReadableStream != null && opts.body instanceof globalThis.ReadableStream && (isBrowser || isWebWorker)) {
@@ -147,7 +162,7 @@ export class HTTP {
       // @ts-expect-error extra fields are added later
       const response: ExtendedResponse = await fetch(url.toString(), {
         ...opts,
-        signal: opts.signal,
+        signal,
         timeout: undefined,
         headers,
 
@@ -166,8 +181,39 @@ export class HTTP {
         throw new HTTPError(response)
       }
 
+      // a stream (X-Chunked-Output: values, such as a pubsub subscription;
+      // X-Stream-Output: bytes, such as cat or get) takes as long as it takes
+      if (response.headers.get('x-chunked-output') === '1' || response.headers.get('x-stream-output') === '1') {
+        stopTimer()
+      }
+
+      // nothing to read: the request is over
+      if (response.body == null) {
+        finish()
+      }
+
+      // the request is over once its body has been read (or failed)
+      for (const method of ['json', 'text', 'arrayBuffer', 'blob', 'bytes', 'formData'] as const) {
+        const read = response[method] as (() => Promise<unknown>) | undefined
+        if (typeof read === 'function') {
+          Object.defineProperty(response, method, {
+            value: async () => {
+              try {
+                return await read.call(response)
+              } finally {
+                finish()
+              }
+            }
+          })
+        }
+      }
+
       response.iterator = async function * () {
-        yield * fromStream(response.body)
+        try {
+          yield * fromStream(response.body)
+        } finally {
+          finish()
+        }
       }
 
       response.ndjson = async function * () {
@@ -181,8 +227,9 @@ export class HTTP {
       }
 
       return response
-    } finally {
-      signal.clear()
+    } catch (err) {
+      finish()
+      throw err
     }
   }
 
@@ -240,7 +287,7 @@ const ndjson = async function * (source: AsyncIterable<Uint8Array>): AsyncIterab
  * @param {ReadableStream<TChunk> | NodeReadableStream | null} source
  * @returns {AsyncIterable<TChunk>}
  */
-const fromStream = <TChunk> (source: any | null): AsyncIterable<TChunk> => {
+export const fromStream = <TChunk> (source: any | null): AsyncIterable<TChunk> => {
   if (isAsyncIterable<TChunk>(source)) {
     return source
   }
@@ -267,18 +314,27 @@ const fromStream = <TChunk> (source: any | null): AsyncIterable<TChunk> => {
   if (isWebReadableStream<TChunk>(source)) {
     const reader = source.getReader()
     return (async function * () {
+      let ended = false
       try {
         while (true) {
           // Read from the stream
           const { done, value } = await reader.read()
           // Exit if we're done
-          if (done) { return }
+          if (done) {
+            ended = true
+            return
+          }
           // Else yield the chunk
           if (value != null) {
             yield value
           }
         }
       } finally {
+        // reading stopped early: end the download too, as the iterator of a
+        // stream does
+        if (!ended) {
+          await reader.cancel().catch(() => {})
+        }
         reader.releaseLock()
       }
     })()
