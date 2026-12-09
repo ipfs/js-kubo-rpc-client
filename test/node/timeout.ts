@@ -125,6 +125,30 @@ describe('timeout', function () {
     await ipfs.pubsub.unsubscribe('topic').catch(() => {})
   })
 
+  it('is no timeout at all when it is too long for a timer', async () => {
+    const server = await startServer((res) => {
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{"Version":"0.37.0"}')
+      }, 100)
+    })
+    close = server.close
+
+    // a timer longer than 2^31 - 1 ms fires at once
+    for (const timeout of [Infinity, '30d', 2 ** 31]) {
+      const ipfs = create({ url: server.url, timeout })
+      await expect(ipfs.version(), String(timeout)).to.eventually.have.property('version', '0.37.0')
+    }
+  })
+
+  it('fails a pubsub subscription the node does not answer in time', async () => {
+    const server = await startServer(() => {})
+    close = server.close
+    const ipfs = create({ url: server.url, timeout: 300 })
+
+    await expect(ipfs.pubsub.subscribe('topic', () => {})).to.eventually.be.rejected().with.property('name', 'TimeoutError')
+  })
+
   it('cancels a body read through a reader when its reading stops early', async () => {
     // browsers whose ReadableStream is not async iterable (WebKit) are read
     // through getReader()

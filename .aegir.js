@@ -5,7 +5,8 @@ import EchoServer from 'aegir/echo-server'
 // a server whose answers take time: /hang never answers, /stream sends a
 // streamed response's headers and first value at once (a browser may hold
 // the headers back until some of the body has come) and its last a second
-// later
+// later, /quiet sends a streamed response's headers and nothing more, as
+// Kubo does for a pubsub subscription to a quiet topic
 async function startSlowServer () {
   const server = http.createServer((req, res) => {
     res.setHeader('access-control-allow-origin', '*')
@@ -22,6 +23,9 @@ async function startSlowServer () {
         res.writeHead(200, { 'content-type': 'application/json', 'x-chunked-output': '1' })
         res.write('{"started":true}\n')
         setTimeout(() => { res.end('{"done":true}\n') }, 1000)
+      } else if (req.url?.startsWith('/quiet') === true) {
+        res.writeHead(200, { 'content-type': 'application/json', 'x-chunked-output': '1' })
+        res.flushHeaders()
       }
     })
   })

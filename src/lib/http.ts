@@ -15,6 +15,8 @@ import type { Dispatcher } from 'undici'
 
 const merge = mergeOpts.bind({ ignoreUndefined: true })
 
+const MAX_TIMER = 2 ** 31 - 1
+
 const log = logger('kubo-rpc-client:fetch')
 
 type Override<T, R> = Omit<T, keyof R> & R
@@ -138,11 +140,14 @@ export class HTTP {
     // read, except for a streamed response (`X-Chunked-Output` or
     // `X-Stream-Output`, such as a pubsub subscription or `cat`), where it
     // bounds only the wait for the response headers: a stream may rightly
-    // stay open, or keep sending, for longer
+    // stay open, or keep sending, for longer. In browsers, a pubsub
+    // subscription passes no timeout (see subscribe.ts)
     const timeout = typeof opts.timeout === 'string' ? parseDuration(opts.timeout) : opts.timeout
     const timedOut = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    if (timeout != null && !isNaN(timeout) && timeout > 0) {
+    // a timer longer than the most setTimeout takes (2^31 - 1 ms, about 24.8
+    // days) fires at once: no request takes that long, so it is no timeout
+    if (timeout != null && timeout > 0 && timeout <= MAX_TIMER) {
       timer = setTimeout(() => { timedOut.abort(new TimeoutError()) }, timeout)
     }
     const signal = anySignal([opts.signal, timedOut.signal])
