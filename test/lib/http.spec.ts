@@ -14,6 +14,7 @@ import { isBrowser, isWebWorker, isReactNative } from 'wherearewe'
 import { HTTP } from '../../src/lib/http.ts'
 
 const ECHO_SERVER = process.env.ECHO_SERVER ?? ''
+const SLOW_SERVER = process.env.SLOW_SERVER ?? ''
 
 describe('http', function () {
   it('makes a GET request', async function () {
@@ -198,6 +199,26 @@ describe('http', function () {
     expect(progressInfo).to.have.property('lengthComputable').to.be.a('boolean')
     expect(progressInfo).to.have.property('total').to.be.a('number')
     expect(progressInfo).to.have.property('loaded').that.is.greaterThan(0)
+  })
+
+  // in browsers, a request with upload progress goes through XMLHttpRequest
+  describe('timeout, with upload progress', function () {
+    it('fails a request that gets no answer in time with a TimeoutError', async function () {
+      await expect(HTTP.post(`${SLOW_SERVER}/hang`, {
+        body: 'request',
+        timeout: 300,
+        onUploadProgress: () => {}
+      })).to.eventually.be.rejected().with.property('name', 'TimeoutError')
+    })
+
+    it('bounds only the wait for the headers of a streamed response', async function () {
+      const response = await HTTP.post(`${SLOW_SERVER}/stream`, {
+        body: 'request',
+        timeout: 300,
+        onUploadProgress: () => {}
+      })
+      await expect(all(response.ndjson())).to.eventually.deep.equal([{ started: true }, { done: true }])
+    })
   })
 
   it('makes a GET request with unprintable characters', async function () {

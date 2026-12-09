@@ -38,6 +38,12 @@ export type FetchOptions = Override<RequestInit, {
    */
   onDownloadProgress?: UploadProgressFn
   overrideMimeType?: string
+  /**
+   * Called with the response headers as soon as they arrive, before the
+   * response resolves (only the `XMLHttpRequest` path, used for upload
+   * progress, resolves later than that)
+   */
+  onResponseHeaders?(headers: Headers): void
 }>
 
 export interface HTTPOptions extends FetchOptions {
@@ -141,6 +147,13 @@ export class HTTP {
     }
     const signal = anySignal([opts.signal, timedOut.signal])
     const stopTimer = (): void => { clearTimeout(timer) }
+    // a stream (X-Chunked-Output: values, such as a pubsub subscription;
+    // X-Stream-Output: bytes, such as cat or get) takes as long as it takes
+    const stopTimerIfStreamed = (responseHeaders: Headers): void => {
+      if (responseHeaders.get('x-chunked-output') === '1' || responseHeaders.get('x-stream-output') === '1') {
+        stopTimer()
+      }
+    }
     let finished = false
     const finish = (): void => {
       if (!finished) {
@@ -165,6 +178,7 @@ export class HTTP {
         signal,
         timeout: undefined,
         headers,
+        onResponseHeaders: stopTimerIfStreamed,
 
         // https://fetch.spec.whatwg.org/#dom-requestinit-duplex
         // https://github.com/whatwg/fetch/issues/1254
@@ -181,11 +195,7 @@ export class HTTP {
         throw new HTTPError(response)
       }
 
-      // a stream (X-Chunked-Output: values, such as a pubsub subscription;
-      // X-Stream-Output: bytes, such as cat or get) takes as long as it takes
-      if (response.headers.get('x-chunked-output') === '1' || response.headers.get('x-stream-output') === '1') {
-        stopTimer()
-      }
+      stopTimerIfStreamed(response.headers)
 
       // nothing to read: the request is over
       if (response.body == null) {
@@ -229,6 +239,11 @@ export class HTTP {
       return response
     } catch (err) {
       finish()
+      // the XMLHttpRequest path fails with its own AbortError whatever the
+      // reason, so say it was the timeout when it was
+      if (timedOut.signal.aborted && opts.signal?.aborted !== true) {
+        throw timedOut.signal.reason
+      }
       throw err
     }
   }
