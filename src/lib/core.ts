@@ -3,7 +3,7 @@ import { isMultiaddr } from '@multiformats/multiaddr'
 // @ts-expect-error needs https://github.com/schnittstabil/merge-options/pull/28
 import mergeOpts from 'merge-options'
 import parseDuration from 'parse-duration'
-import { isBrowser, isWebWorker, isNode } from 'wherearewe'
+import { isBrowser, isWebWorker } from 'wherearewe'
 import { createDispatcher } from './dispatcher.ts'
 import { HTTP } from './http.ts'
 import { toUrlString } from './to-url-string.ts'
@@ -21,7 +21,6 @@ const DEFAULT_PORT = isBrowser || isWebWorker ? location.port : '5001'
 const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Options => {
   let url
   let opts: Options = {}
-  let dispatcher
 
   if (typeof options === 'string' || isMultiaddr(options)) {
     url = new URL(toUrlString(options))
@@ -49,9 +48,10 @@ const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Opt
     url.pathname = 'api/v0'
   }
 
-  if (isNode) {
-    dispatcher = opts.dispatcher ?? createDispatcher()
-  }
+  // in browsers, createDispatcher() gives none (dispatcher.browser.ts); not
+  // gated on isNode, which is false in Electron's main process, where
+  // requests still go through undici
+  const dispatcher = opts.dispatcher ?? createDispatcher()
 
   return {
     ...opts,
