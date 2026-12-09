@@ -144,7 +144,9 @@ describe('timeout', function () {
   it('fails a pubsub subscription the node does not answer in time', async () => {
     const server = await startServer(() => {})
     close = server.close
-    const ipfs = create({ url: server.url, timeout: 300 })
+    // longer than a second, which subscribe() once waited before it assumed
+    // the subscription was made
+    const ipfs = create({ url: server.url, timeout: 1500 })
 
     await expect(ipfs.pubsub.subscribe('topic', () => {})).to.eventually.be.rejected().with.property('name', 'TimeoutError')
   })
