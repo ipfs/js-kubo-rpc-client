@@ -1,8 +1,6 @@
 import { logger } from '@libp2p/logger'
 import { anySignal } from 'any-signal'
-import browserReableStreamToIt from 'browser-readablestream-to-it'
 import { URL, URLSearchParams } from 'iso-url'
-import all from 'it-all'
 // @ts-expect-error needs https://github.com/schnittstabil/merge-options/pull/28
 import mergeOpts from 'merge-options'
 import parseDuration from 'parse-duration'
@@ -171,7 +169,7 @@ export class HTTP {
     try {
       if (globalThis.ReadableStream != null && opts.body instanceof globalThis.ReadableStream && (isBrowser || isWebWorker)) {
         // https://bugzilla.mozilla.org/show_bug.cgi?id=1387483
-        opts.body = new Blob(await all(browserReableStreamToIt<Uint8Array<ArrayBuffer>>(opts.body)))
+        opts.body = new Blob(await readWhole(opts.body as ReadableStream<Uint8Array<ArrayBuffer>>, signal))
       }
 
       log.trace('outgoing headers', opts.headers)
@@ -297,6 +295,37 @@ const ndjson = async function * (source: AsyncIterable<Uint8Array>): AsyncIterab
   buf = buf.trim()
   if (buf.length !== 0) {
     yield JSON.parse(buf)
+  }
+}
+
+/**
+ * Reads a stream to its end, unless `signal` aborts first: then the stream is
+ * cancelled and this rejects with the reason of the abort
+ */
+const readWhole = async <TChunk> (stream: ReadableStream<TChunk>, signal: AbortSignal): Promise<TChunk[]> => {
+  const reader = stream.getReader()
+  const onAbort = (): void => {
+    reader.cancel(signal.reason).catch(() => {})
+  }
+  signal.addEventListener('abort', onAbort)
+  // an abort that came before is not reported to the listener
+  if (signal.aborted) {
+    onAbort()
+  }
+  try {
+    const chunks: TChunk[] = []
+    while (true) {
+      const { done, value } = await reader.read()
+      // a cancelled reader reads as done
+      signal.throwIfAborted()
+      if (done) {
+        return chunks
+      }
+      chunks.push(value)
+    }
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+    reader.releaseLock()
   }
 }
 

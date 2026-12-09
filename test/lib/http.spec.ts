@@ -201,6 +201,51 @@ describe('http', function () {
     expect(progressInfo).to.have.property('loaded').that.is.greaterThan(0)
   })
 
+  describe('a ReadableStream body that never ends', function () {
+    // browsers read such a body whole before they send it
+    const neverEnding = (): ReadableStream<Uint8Array> => new globalThis.ReadableStream<Uint8Array>({
+      pull: async () => new Promise(() => {})
+    })
+
+    it('fails with a TimeoutError once the timeout passes', async function () {
+      if (globalThis.ReadableStream == null) {
+        return this.skip()
+      }
+      await expect(HTTP.post(`${ECHO_SERVER}/echo`, {
+        body: neverEnding(),
+        timeout: 300
+      })).to.eventually.be.rejected().with.property('name', 'TimeoutError')
+    })
+
+    it('fails when the caller aborts', async function () {
+      if (globalThis.ReadableStream == null) {
+        return this.skip()
+      }
+      const controller = new AbortController()
+      setTimeout(() => { controller.abort() }, 300)
+      await expect(HTTP.post(`${ECHO_SERVER}/echo`, {
+        body: neverEnding(),
+        signal: controller.signal
+      })).to.eventually.be.rejected()
+    })
+
+    it('cancels the body when the caller had already aborted', async function () {
+      if (globalThis.ReadableStream == null) {
+        return this.skip()
+      }
+      let cancelled = false
+      const body = new globalThis.ReadableStream<Uint8Array>({
+        pull: async () => new Promise(() => {}),
+        cancel: () => { cancelled = true }
+      })
+      await expect(HTTP.post(`${ECHO_SERVER}/echo`, {
+        body,
+        signal: AbortSignal.abort()
+      })).to.eventually.be.rejected()
+      expect(cancelled).to.be.true()
+    })
+  })
+
   // in browsers, a request with upload progress goes through XMLHttpRequest
   describe('timeout, with upload progress', function () {
     it('fails a request that gets no answer in time with a TimeoutError', async function () {
