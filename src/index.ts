@@ -463,6 +463,16 @@ export interface KuboRPCClient {
   isOnline(): Promise<boolean>
 
   getEndpointConfig(): EndpointConfig
+
+  /**
+   * Node.js only (does nothing in browsers). Closes the connections of the
+   * dispatcher the client made for itself (see `dispatcher` and `http2`), so
+   * they do not stay open until the node or the operating system closes them.
+   * Requests still running fail, pubsub subscriptions included, and so do
+   * requests made afterwards. A dispatcher passed to create() is left alone:
+   * close it yourself.
+   */
+  close(): Promise<void>
 }
 
 export interface Options {

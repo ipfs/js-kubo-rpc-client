@@ -119,6 +119,10 @@ All core API methods take *additional* `options` specific to the HTTP API:
 
 Call this on your client instance to return an object containing the `host`, `port`, `protocol` and `api-path`.
 
+- `ipfs.close()`
+
+Closes the connections of the dispatcher the client made for itself (Node.js only, does nothing in browsers). Requests still running fail, pubsub subscriptions included, and so do requests made afterwards. A `dispatcher` passed to the constructor is left alone: close it yourself.
+
 ### Static Types and Utils
 
 Aside from the default export, `kubo-rpc-client` exports various types and utilities that are included in the bundle:

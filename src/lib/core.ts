@@ -10,6 +10,7 @@ import { toUrlString } from './to-url-string.ts'
 import type { ExtendedResponse, HTTPOptions } from './http.ts'
 import type { Options } from '../index.ts'
 import type { Multiaddr } from '@multiformats/multiaddr'
+import type { Dispatcher } from 'undici'
 
 const log = logger('js-kubo-rpc-client:lib:error-handler')
 const merge = mergeOpts.bind({ ignoreUndefined: true })
@@ -123,7 +124,11 @@ export interface HTTPRPCClient extends Exclude<HTTP, 'put' | 'get' | 'delete' | 
 }
 
 export class Client extends HTTP implements HTTPRPCClient {
+  // the dispatcher made for this client, not one passed to create()
+  readonly #ownDispatcher?: Dispatcher
+
   constructor (options: Options | URL | Multiaddr | string = {}) {
+    const passed = typeof options === 'object' && !(options instanceof URL) && !isMultiaddr(options) ? options.dispatcher : undefined
     const opts = normalizeOptions(options)
 
     super({
@@ -163,6 +168,8 @@ export class Client extends HTTP implements HTTPRPCClient {
     // @ts-expect-error - cannot delete non-optional fields
     delete this.options
 
+    this.#ownDispatcher = passed == null ? opts.dispatcher : undefined
+
     const fetch = this.fetch
 
     this.fetch = async (resource: string | Request, options: HTTPOptions = {}): Promise<ExtendedResponse> => {
@@ -174,6 +181,15 @@ export class Client extends HTTP implements HTTPRPCClient {
         method: 'POST'
       }))
     }
+  }
+
+  /**
+   * Closes the connections of the dispatcher this client made for itself.
+   * Requests still running fail, and so do those made afterwards. A
+   * dispatcher passed to create() is left alone.
+   */
+  async close (): Promise<void> {
+    await this.#ownDispatcher?.destroy()
   }
 }
 
