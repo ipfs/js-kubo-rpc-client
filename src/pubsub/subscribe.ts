@@ -1,6 +1,7 @@
 import { publicKeyFromProtobuf } from '@libp2p/crypto/keys'
 import { logger } from '@libp2p/logger'
 import { peerIdFromString } from '@libp2p/peer-id'
+import { isBrowser, isElectronRenderer, isWebWorker } from 'wherearewe'
 import { textToUrlSafeRpc, rpcToText, rpcToBytes, rpcToBigInt } from '../lib/http-rpc-wire-format.ts'
 import { toUrlSearchParams } from '../lib/to-url-search-params.ts'
 import type { PubSubAPI, PubsubApiErrorHandlerFn, Message } from './index.ts'
@@ -25,9 +26,14 @@ export function createSubscribe (client: HTTPRPCClient, subsTracker: Subscriptio
 
     // In Firefox, the initial call to fetch does not resolve until some data
     // is received. If this doesn't happen within 1 second assume success
-    const ffWorkaround = setTimeout(() => {
-      done()
-    }, 1000)
+    // (only in browsers: elsewhere fetch resolves on the headers, and the
+    // timeout bounds the wait for them)
+    const inBrowser = isBrowser || isWebWorker || isElectronRenderer
+    const ffWorkaround = inBrowser
+      ? setTimeout(() => {
+        done()
+      }, 1000)
+      : undefined
 
     // Do this async to not block Firefox
     void client.post('pubsub/sub', {
@@ -36,7 +42,12 @@ export function createSubscribe (client: HTTPRPCClient, subsTracker: Subscriptio
         arg: textToUrlSafeRpc(topic),
         ...options
       }),
-      headers: options.headers
+      headers: options.headers,
+      // in browsers the client's timeout does not apply: Firefox resolves
+      // fetch for a streamed response only once its first data has come,
+      // and a topic may stay quiet for ever, so there the timeout cannot
+      // tell a node that does not answer from a quiet topic
+      timeout: inBrowser ? 0 : undefined
     })
       .catch((err) => {
         // Initial subscribe fail, ensure we clean up

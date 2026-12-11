@@ -157,7 +157,7 @@
     "@libp2p/peer-id": "^6.0.3",
     "@multiformats/multiaddr": "^13.0.1",
     "@multiformats/multiaddr-to-uri": "^12.0.0",
-    "any-signal": "^4.1.1",
+    "any-signal": "4.2.0",
     "blob-to-it": "^3.0.0",
     "browser-readablestream-to-it": "^2.0.5",
     "dag-jose": "^5.0.0",
@@ -176,8 +176,8 @@
     "multiformats": "^14.0.0",
     "nanoid": "^5.0.7",
     "parse-duration": "^2.1.2",
-    "stream-to-it": "^1.0.1",
     "uint8arrays": "^6.1.1",
+    "undici": "8.14.1",
     "wherearewe": "^2.0.1"
   },
   "devDependencies": {
@@ -219,7 +219,7 @@
     "./dist/src/lib/files/normalise-content.js": "./dist/src/lib/files/normalise-content.browser.js",
     "./dist/src/lib/files/normalise-input-multiple.js": "./dist/src/lib/files/normalise-input-multiple.browser.js",
     "./dist/src/lib/files/normalise-input-single.js": "./dist/src/lib/files/normalise-input-single.browser.js",
-    "./dist/src/lib/agent.js": "./dist/src/lib/agent.browser.js",
+    "./dist/src/lib/dispatcher.js": "./dist/src/lib/dispatcher.browser.js",
     "./dist/src/lib/multipart-request.node.js": "./dist/src/lib/multipart-request.browser.js",
     "./dist/src/lib/http/fetch.js": "./dist/src/lib/http/fetch.browser.js",
     "http": false,
@@ -231,7 +231,8 @@
     "fs": false,
     "node:fs": false,
     "fs/promises": false,
-    "node:fs/promises": false
+    "node:fs/promises": false,
+    "undici": false
   },
   "sideEffects": false
 }

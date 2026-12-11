@@ -1,12 +1,17 @@
 import { Buffer } from 'node:buffer'
 // @ts-expect-error no types
 import toStream from 'it-to-stream'
+import { fetch as undiciFetch } from 'undici'
 import type { UploadProgressFn } from '../../index.ts'
 import type { FetchOptions } from '../http.ts'
 import type { Readable } from 'node:stream'
 
+// undici's own fetch, not the global one: the fetch built into Node.js comes
+// from the copy of undici bundled with Node.js, which may not accept a
+// dispatcher made by this one
 const fetchWithProgress = async (url: string | Request, options: FetchOptions = {}): Promise<Response> =>
-  fetch(url, withUploadProgress(options))
+  // the types of undici's fetch are its own copies of the DOM fetch types
+  undiciFetch(url as Parameters<typeof undiciFetch>[0], withUploadProgress(options) as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>
 
 /**
  * Takes fetch options and wraps request body to track upload progress if

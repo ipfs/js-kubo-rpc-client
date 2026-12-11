@@ -4,7 +4,7 @@ import type { HTTPRPCClient } from '../../lib/core.ts'
 
 export function createRmAll (client: HTTPRPCClient): PinRemoteAPI['rmAll'] {
   return async function rmAll ({ timeout, signal, headers, ...query }) {
-    await client.post('pin/remote/rm', {
+    const res = await client.post('pin/remote/rm', {
       timeout,
       signal,
       headers,
@@ -13,5 +13,8 @@ export function createRmAll (client: HTTPRPCClient): PinRemoteAPI['rmAll'] {
         all: true
       })
     })
+
+    // the request is over once its body has been read
+    await res.arrayBuffer()
   }
 }

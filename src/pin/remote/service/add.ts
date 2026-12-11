@@ -7,7 +7,7 @@ export function createAdd (client: HTTPRPCClient): PinRemoteServiceAPI['add'] {
   return async function add (name, options) {
     const { endpoint, key, headers, timeout, signal } = options
 
-    await client.post('pin/remote/service/add', {
+    const res = await client.post('pin/remote/service/add', {
       timeout,
       signal,
       searchParams: toUrlSearchParams({
@@ -15,5 +15,8 @@ export function createAdd (client: HTTPRPCClient): PinRemoteServiceAPI['add'] {
       }),
       headers
     })
+
+    // the request is over once its body has been read
+    await res.arrayBuffer()
   }
 }
