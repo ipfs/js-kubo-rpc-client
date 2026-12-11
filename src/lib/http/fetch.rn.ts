@@ -36,6 +36,15 @@ async function fetchWithProgress (url: string | Request, options: FetchOptions =
     request.upload.onprogress = options.onUploadProgress
   }
 
+  const { onResponseHeaders } = options
+  if (onResponseHeaders != null) {
+    request.onreadystatechange = () => {
+      if (request.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
+        onResponseHeaders(parseHeaders(request.getAllResponseHeaders()))
+      }
+    }
+  }
+
   request.responseType = 'blob'
 
   return new Promise((resolve, reject) => {

@@ -1,4 +1,3 @@
-import { source } from 'stream-to-it'
 import { toUrlSearchParams } from '../lib/to-url-search-params.ts'
 import type { FilesAPI } from './index.ts'
 import type { HTTPRPCClient } from '../lib/core.ts'
@@ -19,6 +18,6 @@ export function createRead (client: HTTPRPCClient): FilesAPI['read'] {
       throw new Error('Invalid response body')
     }
 
-    yield * source(res.body)
+    yield * res.iterator()
   }
 }

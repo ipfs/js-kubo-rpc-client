@@ -21,3 +21,14 @@ export class HTTPError extends Error {
     this.response = response
   }
 }
+
+/**
+ * An error the node reported after a streamed response had started, in its
+ * `X-Stream-Error` trailer
+ */
+export class StreamError extends Error {
+  constructor (message: string) {
+    super(message)
+    this.name = 'StreamError'
+  }
+}

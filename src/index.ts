@@ -34,6 +34,7 @@ import type { BlockCodec } from 'multiformats/codecs/interface'
 import type { MultihashHasher } from 'multiformats/hashes/interface'
 import type { Agent as HttpAgent } from 'node:http'
 import type { Agent as HttpsAgent } from 'node:https'
+import type { Dispatcher } from 'undici'
 
 export type Await<T> = T | Promise<T>
 export type AwaitIterable<T> = Iterable<T> | AsyncIterable<T>
@@ -473,7 +474,17 @@ export interface Options {
   apiPath?: string
   url?: URL | string | Multiaddr
   ipld?: Partial<IPLDOptions>
+  /**
+   * @deprecated Has no effect: requests are sent with fetch, which takes no
+   * `http.Agent`. Pass `dispatcher` instead.
+   */
   agent?: HttpAgent | HttpsAgent
+  /**
+   * The undici dispatcher this client sends its requests through (Node.js
+   * only). When omitted, each client gets an undici `Agent` of its own, so the
+   * global dispatcher of the process is never used.
+   */
+  dispatcher?: Dispatcher
 }
 
 export interface IPLDOptions {

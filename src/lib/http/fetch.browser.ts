@@ -40,6 +40,15 @@ const fetchWithProgress = async (url: string | Request, options: FetchOptions = 
     request.upload.onprogress = options.onUploadProgress
   }
 
+  const { onResponseHeaders } = options
+  if (onResponseHeaders != null) {
+    request.onreadystatechange = () => {
+      if (request.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
+        onResponseHeaders(parseHeaders(request.getAllResponseHeaders()))
+      }
+    }
+  }
+
   // Note: Need to use `arraybuffer` here instead of `blob` because `Blob`
   // instances coming from JSDOM are not compatible with `Response` from
   // node-fetch (which is the setup we get when testing with jest because

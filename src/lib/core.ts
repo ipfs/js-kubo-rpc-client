@@ -3,8 +3,8 @@ import { isMultiaddr } from '@multiformats/multiaddr'
 // @ts-expect-error needs https://github.com/schnittstabil/merge-options/pull/28
 import mergeOpts from 'merge-options'
 import parseDuration from 'parse-duration'
-import { isBrowser, isWebWorker, isNode } from 'wherearewe'
-import getAgent from './agent.ts'
+import { isBrowser, isWebWorker } from 'wherearewe'
+import { createDispatcher } from './dispatcher.ts'
 import { HTTP } from './http.ts'
 import { toUrlString } from './to-url-string.ts'
 import type { ExtendedResponse, HTTPOptions } from './http.ts'
@@ -21,7 +21,6 @@ const DEFAULT_PORT = isBrowser || isWebWorker ? location.port : '5001'
 const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Options => {
   let url
   let opts: Options = {}
-  let agent
 
   if (typeof options === 'string' || isMultiaddr(options)) {
     url = new URL(toUrlString(options))
@@ -49,15 +48,10 @@ const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Opt
     url.pathname = 'api/v0'
   }
 
-  if (isNode) {
-    const Agent = getAgent(url)
-
-    agent = opts.agent ?? new Agent({
-      keepAlive: true,
-      // Similar to browsers which limit connections to six per host
-      maxSockets: 6
-    })
-  }
+  // in browsers, createDispatcher() gives none (dispatcher.browser.ts); not
+  // gated on isNode, which is false in Electron's main process, where
+  // requests still go through undici
+  const dispatcher = opts.dispatcher ?? createDispatcher()
 
   return {
     ...opts,
@@ -66,7 +60,7 @@ const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Opt
     port: Number(url.port),
     apiPath: url.pathname,
     url,
-    agent
+    dispatcher
   }
 }
 
@@ -157,7 +151,7 @@ export class Client extends HTTP implements HTTPRPCClient {
 
         return out
       },
-      agent: opts.agent
+      dispatcher: opts.dispatcher
     })
 
     // @ts-expect-error - cannot delete non-optional fields

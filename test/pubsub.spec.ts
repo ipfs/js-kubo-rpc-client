@@ -1,6 +1,7 @@
 import { expect } from 'aegir/chai'
 import defer from 'p-defer'
 import { fromString as uint8ArrayFromString } from 'uint8arrays/from-string'
+import { isFirefox } from './constants.ts'
 import { factory } from './utils/factory.ts'
 import type { KuboRPCClient } from '../src/index.ts'
 import type { KuboNode } from 'ipfsd-ctl'
@@ -27,6 +28,17 @@ describe('.pubsub', function () {
 
     afterEach(async function () {
       await f.clean()
+    })
+
+    it('resolves once the node subscribed, before any message', async function () {
+      const started = Date.now()
+      await ipfs.pubsub.subscribe('nomessages', () => {})
+
+      // the node answers within milliseconds. Firefox resolves fetch for a
+      // streamed response only once its first data arrived, so there the
+      // subscription resolves after a second with no answer instead
+      expect(Date.now() - started).to.be.lessThan(isFirefox ? 1900 : 900)
+      expect(await ipfs.pubsub.ls()).to.include('nomessages')
     })
 
     it('.onError when connection is closed', async function () {

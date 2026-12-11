@@ -97,7 +97,12 @@ export const addRemotePins = async (ipfs: KuboRPCClient, service: string, pins: 
 
 export const clearServices = async (ipfs: KuboRPCClient): Promise<void> => {
   const services = await ipfs.pin.remote.service.ls()
-  await Promise.all(services.map(async ({ service }) => ipfs.pin.remote.service.rm(service)))
+  // one at a time: Kubo's pin/remote/service/rm deletes from the daemon's
+  // shared config map outside its lock, so two at once race (in CI, Kubo
+  // closed the connection of one of them)
+  for (const { service } of services) {
+    await ipfs.pin.remote.service.rm(service)
+  }
 }
 
 export const expectPinned = async (ipfs: KuboRPCClient, cid: CID, type: PinType = pinTypes.all, pinned: boolean = true): Promise<void> => {
