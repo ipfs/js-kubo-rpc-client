@@ -1,5 +1,7 @@
-import './node/agent.ts'
+import './node/dispatcher.ts'
 import './node/swarm.ts'
 import './node/request-api.ts'
 import './node/custom-headers.ts'
 import './node/glob-source.ts'
+import './node/pubsub-subscribe.ts'
+import './node/timeout.ts'

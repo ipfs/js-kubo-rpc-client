@@ -34,6 +34,7 @@ import type { BlockCodec } from 'multiformats/codecs/interface'
 import type { MultihashHasher } from 'multiformats/hashes/interface'
 import type { Agent as HttpAgent } from 'node:http'
 import type { Agent as HttpsAgent } from 'node:https'
+import type { Dispatcher } from 'undici'
 
 export type Await<T> = T | Promise<T>
 export type AwaitIterable<T> = Iterable<T> | AsyncIterable<T>
@@ -462,6 +463,16 @@ export interface KuboRPCClient {
   isOnline(): Promise<boolean>
 
   getEndpointConfig(): EndpointConfig
+
+  /**
+   * Node.js only (does nothing in browsers). Closes the connections of the
+   * dispatcher the client made for itself (see `dispatcher` and `http2`), so
+   * they do not stay open until the node or the operating system closes them.
+   * Requests still running fail, pubsub subscriptions included, and so do
+   * requests made afterwards. A dispatcher passed to create() is left alone:
+   * close it yourself.
+   */
+  close(): Promise<void>
 }
 
 export interface Options {
@@ -473,7 +484,17 @@ export interface Options {
   apiPath?: string
   url?: URL | string | Multiaddr
   ipld?: Partial<IPLDOptions>
+  /**
+   * @deprecated Has no effect: requests are sent with fetch, which takes no
+   * `http.Agent`. Pass `dispatcher` instead.
+   */
   agent?: HttpAgent | HttpsAgent
+  /**
+   * The undici dispatcher this client sends its requests through (Node.js
+   * only). When omitted, each client gets an undici `Agent` of its own, so the
+   * global dispatcher of the process is never used.
+   */
+  dispatcher?: Dispatcher
 }
 
 export interface IPLDOptions {

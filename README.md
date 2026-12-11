@@ -72,7 +72,9 @@ Alternatively it can be an object which may have the following keys:
 | host     | `String`                                                             | `'localhost'`                                    | The host to used (ignored if url is specified)                                                                 |
 | port     | `number`                                                             | `5001`                                           | The port to used (ignored if url is specified)                                                                 |
 | path     | `String`                                                             | `'api/v0'`                                       | The path to used (ignored if url is specified)                                                                 |
-| agent    | [http.Agent](https://nodejs.org/api/http.html#http_class_http_agent) | `http.Agent({ keepAlive: true, maxSockets: 6 })` | An `http.Agent` used to control client behaviour (node.js only)                                                |
+| timeout  | `number` or `String`                                                 | none                                             | Ends a request that takes longer, in ms or as a duration such as `'30s'`: until its response body has been read, or for a streamed response (such as a pubsub subscription, or `cat`) until its headers arrive. In browsers a pubsub subscription is not bounded by it, since Firefox resolves a stream only on its first data and a topic may stay quiet. A value longer than about 24.8 days (such as `Infinity`) is no timeout |
+| dispatcher | [undici `Dispatcher`](https://undici.nodejs.org/#/docs/api/Dispatcher) | an undici `Agent` of the client's own, with no body timeout | Sends every request of the client (Node.js only). A dispatcher passed here is used as it is: its own timeouts apply, and a body timeout ends a pubsub subscription that stays silent longer |
+| agent    | [http.Agent](https://nodejs.org/api/http.html#http_class_http_agent) |                                                  | Deprecated, has no effect: requests are sent with `fetch`. Use `dispatcher`                                     |
 
 #### Returns
 
@@ -116,6 +118,10 @@ All core API methods take *additional* `options` specific to the HTTP API:
 - `ipfs.getEndpointConfig()`
 
 Call this on your client instance to return an object containing the `host`, `port`, `protocol` and `api-path`.
+
+- `ipfs.close()`
+
+Closes the connections of the dispatcher the client made for itself (Node.js only, does nothing in browsers). Requests still running fail, pubsub subscriptions included, and so do requests made afterwards. A `dispatcher` passed to the constructor is left alone: close it yourself.
 
 ### Static Types and Utils
 

@@ -87,6 +87,7 @@ class KuboRPCClient implements KuboRPCClientInterface {
   public mount: KuboRPCClientInterface['mount']
   public isOnline: KuboRPCClientInterface['isOnline']
   public getEndpointConfig: KuboRPCClientInterface['getEndpointConfig']
+  public close: KuboRPCClientInterface['close']
 
   constructor (options: Options) {
     const client = new Client(options)
@@ -159,6 +160,7 @@ class KuboRPCClient implements KuboRPCClientInterface {
     this.mount = createMount(client)
     this.isOnline = createIsOnline(client)
     this.getEndpointConfig = createGetEndpointConfig(client)
+    this.close = async () => { await client.close() }
   }
 }
 

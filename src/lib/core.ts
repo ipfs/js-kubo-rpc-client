@@ -3,13 +3,14 @@ import { isMultiaddr } from '@multiformats/multiaddr'
 // @ts-expect-error needs https://github.com/schnittstabil/merge-options/pull/28
 import mergeOpts from 'merge-options'
 import parseDuration from 'parse-duration'
-import { isBrowser, isWebWorker, isNode } from 'wherearewe'
-import getAgent from './agent.ts'
+import { isBrowser, isWebWorker } from 'wherearewe'
+import { createDispatcher } from './dispatcher.ts'
 import { HTTP } from './http.ts'
 import { toUrlString } from './to-url-string.ts'
 import type { ExtendedResponse, HTTPOptions } from './http.ts'
 import type { Options } from '../index.ts'
 import type { Multiaddr } from '@multiformats/multiaddr'
+import type { Dispatcher } from 'undici'
 
 const log = logger('js-kubo-rpc-client:lib:error-handler')
 const merge = mergeOpts.bind({ ignoreUndefined: true })
@@ -21,7 +22,6 @@ const DEFAULT_PORT = isBrowser || isWebWorker ? location.port : '5001'
 const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Options => {
   let url
   let opts: Options = {}
-  let agent
 
   if (typeof options === 'string' || isMultiaddr(options)) {
     url = new URL(toUrlString(options))
@@ -49,15 +49,10 @@ const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Opt
     url.pathname = 'api/v0'
   }
 
-  if (isNode) {
-    const Agent = getAgent(url)
-
-    agent = opts.agent ?? new Agent({
-      keepAlive: true,
-      // Similar to browsers which limit connections to six per host
-      maxSockets: 6
-    })
-  }
+  // in browsers, createDispatcher() gives none (dispatcher.browser.ts); not
+  // gated on isNode, which is false in Electron's main process, where
+  // requests still go through undici
+  const dispatcher = opts.dispatcher ?? createDispatcher()
 
   return {
     ...opts,
@@ -66,7 +61,7 @@ const normalizeOptions = (options: Options | URL | Multiaddr | string = {}): Opt
     port: Number(url.port),
     apiPath: url.pathname,
     url,
-    agent
+    dispatcher
   }
 }
 
@@ -129,7 +124,11 @@ export interface HTTPRPCClient extends Exclude<HTTP, 'put' | 'get' | 'delete' | 
 }
 
 export class Client extends HTTP implements HTTPRPCClient {
+  // the dispatcher made for this client, not one passed to create()
+  readonly #ownDispatcher?: Dispatcher
+
   constructor (options: Options | URL | Multiaddr | string = {}) {
+    const passed = typeof options === 'object' && !(options instanceof URL) && !isMultiaddr(options) ? options.dispatcher : undefined
     const opts = normalizeOptions(options)
 
     super({
@@ -157,7 +156,7 @@ export class Client extends HTTP implements HTTPRPCClient {
 
         return out
       },
-      agent: opts.agent
+      dispatcher: opts.dispatcher
     })
 
     // @ts-expect-error - cannot delete non-optional fields
@@ -168,6 +167,8 @@ export class Client extends HTTP implements HTTPRPCClient {
     delete this.delete
     // @ts-expect-error - cannot delete non-optional fields
     delete this.options
+
+    this.#ownDispatcher = passed == null ? opts.dispatcher : undefined
 
     const fetch = this.fetch
 
@@ -180,6 +181,15 @@ export class Client extends HTTP implements HTTPRPCClient {
         method: 'POST'
       }))
     }
+  }
+
+  /**
+   * Closes the connections of the dispatcher this client made for itself.
+   * Requests still running fail, and so do those made afterwards. A
+   * dispatcher passed to create() is left alone.
+   */
+  async close (): Promise<void> {
+    await this.#ownDispatcher?.destroy()
   }
 }
 
