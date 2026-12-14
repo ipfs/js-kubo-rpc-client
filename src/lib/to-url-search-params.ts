@@ -35,10 +35,12 @@ export function toUrlSearchParams ({ arg, searchParams, hashAlg, mtime, mode, ..
     arg = [arg]
   }
 
-  // Filter out undefined and null values to avoid sending "undefined" or "null" as strings
+  // Filter out undefined and null values to avoid sending "undefined" or "null" as strings,
+  // and what is for the client alone: callbacks (URLSearchParams would send their source
+  // code) and the request headers (it would send "[object Object]")
   const filteredOptions: Record<string, any> = {}
   for (const [key, value] of Object.entries(options)) {
-    if (value !== undefined && value !== null) {
+    if (value !== undefined && value !== null && typeof value !== 'function' && key !== 'headers') {
       filteredOptions[key] = value
     }
   }
