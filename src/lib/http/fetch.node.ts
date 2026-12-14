@@ -18,8 +18,8 @@ const fetchWithProgress = async (url: string | Request, options: FetchOptions = 
 const withUploadProgress = (options: FetchOptions): FetchOptions => {
   const { onUploadProgress, body } = options
   if (onUploadProgress != null && body != null) {
-    // This works around the fact that electron-fetch serializes `Uint8Array`s
-  // and `ArrayBuffer`s to strings.
+    // Turn `Uint8Array`s, `ArrayBuffer`s and strings into `Buffer`s, so that
+    // `Response` streams the body and the progress can be reported per chunk.
     const content = normalizeBody(body)
 
     const rsp = new Response(content)
