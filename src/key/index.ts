@@ -14,6 +14,26 @@ export interface KeyGenOptions extends HTTPRPCOptions {
   'ipns-base'?: string
 }
 
+export type KeyImportFormat = 'libp2p-protobuf-cleartext' | 'pem-pkcs8-cleartext'
+
+export interface KeyImportOptions extends HTTPRPCOptions {
+  /**
+   * The encoding of the key. Defaults to `libp2p-protobuf-cleartext` for
+   * bytes and to `pem-pkcs8-cleartext` for a string
+   */
+  format?: KeyImportFormat
+
+  /**
+   * The encoding of the returned IPNS name, e.g. `b58mh` or `base36`
+   */
+  ipnsBase?: string
+
+  /**
+   * Import a key of a type Kubo would refuse to use for IPNS
+   */
+  allowAnyKeyType?: boolean
+}
+
 export interface Key {
   id: string
   name: string
@@ -93,18 +113,20 @@ export interface KeyAPI {
   rename(oldName: string, newName: string, options?: HTTPRPCOptions): Promise<KeyRenameResult>
 
   /**
-   * Remove a key
+   * Import a cleartext private key: libp2p protobuf bytes, as made by
+   * `privateKeyToProtobuf` from `@libp2p/crypto/keys`, or a PKCS #8 PEM
+   * string. Kubo does not import password-protected keys
    *
    * @example
    * ```js
-   * const key = await ipfs.key.import('clone', pem, 'password')
+   * const key = await ipfs.key.import('clone', privateKeyToProtobuf(privateKey))
    *
    * console.log(key)
-   * // { id: 'QmQRiays958UM7norGRQUG3tmrLq8pJdmJarwYSk2eLthQ',
+   * // { id: 'k51qzi5uqu5dl...',
    * //   name: 'clone' }
    * ```
    */
-  import(name: string, pem: string, password: string, options?: HTTPRPCOptions): Promise<Key>
+  import(name: string, key: Uint8Array | string, options?: KeyImportOptions): Promise<Key>
 }
 
 export function createKey (client: HTTPRPCClient): KeyAPI {
