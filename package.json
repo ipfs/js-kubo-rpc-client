@@ -144,7 +144,7 @@
     "lint": "aegir lint",
     "lint:fix": "aegir lint --fix",
     "clean": "aegir clean",
-    "dep-check": "aegir dep-check -i electron-fetch buffer",
+    "dep-check": "aegir dep-check",
     "release": "aegir release"
   },
   "dependencies": {
@@ -161,7 +161,6 @@
     "blob-to-it": "^3.0.0",
     "browser-readablestream-to-it": "^2.0.5",
     "dag-jose": "^5.0.0",
-    "electron-fetch": "^1.9.1",
     "err-code": "^3.0.1",
     "ipfs-unixfs": "^13.0.0",
     "iso-url": "^1.2.1",
@@ -189,7 +188,6 @@
     "@web-std/file": "^3.0.3",
     "aegir": "^48.0.4",
     "blockstore-core": "^7.0.1",
-    "buffer": "^6.0.3",
     "delay": "^7.0.0",
     "did-jwt": "^8.0.4",
     "interface-blockstore": "^7.0.1",
