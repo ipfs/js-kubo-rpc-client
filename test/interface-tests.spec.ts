@@ -122,15 +122,7 @@ function executeTests (commonFactory: Factory<KuboNode>): void {
         : [])
   })
 
-  tests.key(commonFactory, {
-    skip: [
-      // key.import
-      {
-        name: 'import',
-        reason: 'FIXME: see https://github.com/ipfs/js-kubo-rpc-client/issues/56 & https://github.com/ipfs/js-ipfs/issues/3547'
-      }
-    ]
-  })
+  tests.key(commonFactory)
 
   tests.miscellaneous(commonFactory)
 
