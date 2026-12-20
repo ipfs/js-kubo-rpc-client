@@ -24,7 +24,11 @@ export function toUrlSearchParams ({ arg, searchParams, hashAlg, mtime, mode, ..
     options.mode = modeToString(mode)
   }
 
-  if (!isNaN(options.timeout)) {
+  if (
+    (typeof options.timeout === 'number' ||
+      (typeof options.timeout === 'string' && options.timeout.trim() !== '')) &&
+    !Number.isNaN(Number(options.timeout))
+  ) {
     // server API expects timeouts as strings
     options.timeout = `${options.timeout}ms`
   }
